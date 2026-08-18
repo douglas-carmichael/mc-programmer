@@ -210,6 +210,58 @@ class MCClient:
     ) -> None:
         self.write_zc_param(trk_idx, clip_idx, "name", name)
 
+    # ---- clip / scene names (0x20 layer) -----------------------------------
+
+    def read_clip_name(self, trk_idx: int, clip_idx: Optional[int] = None) -> str:
+        """Read the clip or scene name from the 0x20 address layer.
+
+        Returns a 12-character ASCII string, space-padded.  Pass
+        ``clip_idx=None`` for the track-tone name slot.
+        """
+        from .addresses import CLIP_NAME_SIZE
+        addr = self.addresses.clip_name_address(trk_idx, clip_idx)
+        data = self.read(addr, CLIP_NAME_SIZE)
+        if not data:
+            return ""
+        return bytes(b & 0x7F for b in data).decode("ascii", errors="replace").rstrip()
+
+    def write_clip_name(
+        self, trk_idx: int, clip_idx: Optional[int], name: str
+    ) -> None:
+        """Write a clip or scene name to the 0x20 address layer.
+
+        ``name`` is truncated/padded to 12 bytes with spaces.  Each byte
+        is masked to 7 bits for the MIDI pipe.
+        """
+        from .addresses import CLIP_NAME_SIZE
+        raw = name.encode("ascii", errors="replace")[:CLIP_NAME_SIZE]
+        raw = raw.ljust(CLIP_NAME_SIZE, b" ")
+        addr = self.addresses.clip_name_address(trk_idx, clip_idx)
+        self.write(addr, list(raw))
+
+    # ---- project name (0x10 layer) ----------------------------------------
+
+    def read_project_name(self) -> str:
+        """Read the project name from the 0x10 address layer.
+
+        Returns a 16-character ASCII string, space-padded.
+        """
+        from .addresses import PROJECT_NAME_SIZE, PROJECT_NAME_ADDRESS
+        data = self.read(PROJECT_NAME_ADDRESS, PROJECT_NAME_SIZE)
+        if not data:
+            return ""
+        return bytes(b & 0x7F for b in data).decode("ascii", errors="replace").rstrip()
+
+    def write_project_name(self, name: str) -> None:
+        """Write the project name to the 0x10 address layer.
+
+        ``name`` is truncated/padded to 16 bytes with spaces.
+        """
+        from .addresses import PROJECT_NAME_SIZE, PROJECT_NAME_ADDRESS
+        raw = name.encode("ascii", errors="replace")[:PROJECT_NAME_SIZE]
+        raw = raw.ljust(PROJECT_NAME_SIZE, b" ")
+        self.write(PROJECT_NAME_ADDRESS, list(raw))
+
     # =====================================================================
     # HIGH-LEVEL HELPERS — front-panel numbering
     # =====================================================================
@@ -381,6 +433,25 @@ class MCClient:
         for pitch, steps in notes.items():
             for step in steps:
                 self.place_note(track, clip, step, pitch, velocity=velocity)
+
+    # ---- clip / project name (front-panel numbering) ---------------------
+
+    def read_clip_name_fp(self, track: int, clip: Optional[int] = None) -> str:
+        """Read a clip or scene name. ``track`` is 1-based; pass
+        ``clip`` as 1..16 for a clip name, or ``None`` for the
+        track-tone name slot.
+        """
+        ti = self._track_to_idx(track)
+        ci = self._clip_to_idx(clip) if clip is not None else None
+        return self.read_clip_name(ti, ci)
+
+    def write_clip_name_fp(
+        self, track: int, clip: Optional[int], name: str
+    ) -> None:
+        """Write a clip or scene name. ``track`` is 1-based."""
+        ti = self._track_to_idx(track)
+        ci = self._clip_to_idx(clip) if clip is not None else None
+        self.write_clip_name(ti, ci, name)
 
     # ---- coarse tune in semitones (musician units) -----------------------
 

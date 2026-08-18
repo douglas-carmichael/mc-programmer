@@ -86,6 +86,34 @@ TRK_COLOR_OFFS = 0x19
 TRK_TYPE_OFFS = 0x14  # 0=TONE, 1=DRUM, 0x7F=OFF
 
 
+# --- 4-layer address model ------------------------------------------------
+#
+# The MC address space uses the top byte of the 32-bit address as a layer
+# selector.  Four layers have been verified via live SysEx probing on an
+# MC-101 (RQ1 read-back confirmed):
+#
+#   0x10  project name          16 bytes, ASCII space-padded
+#   0x20  clip / scene names    12 bytes per clip, ASCII space-padded
+#   0x30  ZEN-Core tone data    tone names + parameters (this is the layer
+#                               the existing ZENCORE_* constants address)
+#   0x40  system metadata       60 bytes, same data at every address
+#
+# The clip-name layer (0x20) shares the same track/clip alignment as the
+# ZEN-Core tone layer (0x30) — only the top byte differs.  So the clip
+# name for Track 1, Clip 0 is at 0x20000000 (swap 0x30→0x20 on
+# 0x30000000), Track 1 Clip 1 at 0x20020000, Track 2 Clip 0 at 0x20220000,
+# etc.  The project name is at 0x10000000.
+#
+# Source: https://github.com/soobrosa/mc101-firmware-re (REPORT.md)
+
+PROJECT_NAME_ADDRESS = 0x10000000
+PROJECT_NAME_SIZE = 16          # bytes, ASCII space-padded
+
+CLIP_NAME_SIZE = 12             # bytes, ASCII space-padded
+CLIP_NAME_LAYER = 0x20          # top-byte for the clip/scene name layer
+TONE_NAME_LAYER = 0x30          # top-byte for the ZEN-Core tone layer
+
+
 # --- ZEN-Core descriptor constants ------------------------------------------
 
 # Per the ZC video transcript: each tone-track block has 17 ZEN-Core
@@ -230,6 +258,27 @@ class AddressMap:
         if clip_idx is None:
             return base + ZENCORE_TONE_ALIGNMENT * CLIPS_PER_TRACK
         return base + ZENCORE_TONE_ALIGNMENT * self._c(clip_idx)
+
+    # ------- clip / scene names (0x20 layer) -------------------------------
+
+    def clip_name_address(self, trk_idx: int, clip_idx: int | None = None) -> int:
+        """Address of a clip or scene name in the 0x20 layer.
+
+        The clip-name layer uses the same track/clip alignment as the
+        ZEN-Core tone layer (0x30), but with the top byte swapped from
+        0x30 to 0x20.  Pass ``clip_idx=None`` for the track-tone name
+        slot (the 17th slot in each track block).
+        """
+        tone_addr = self.zencore_tone_address(trk_idx, clip_idx)
+        # Swap the top byte from 0x30 (tone layer) to 0x20 (clip-name layer)
+        return (tone_addr & 0x00FFFFFF) | (CLIP_NAME_LAYER << 24)
+
+    # ------- project name (0x10 layer) -------------------------------------
+
+    @staticmethod
+    def project_name_address() -> int:
+        """Address of the project name in the 0x10 layer (16 bytes)."""
+        return PROJECT_NAME_ADDRESS
 
     # ------- bounds helpers -------------------------------------------------
 

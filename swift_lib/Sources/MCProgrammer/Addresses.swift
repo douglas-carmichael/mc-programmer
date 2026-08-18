@@ -43,6 +43,33 @@ public enum SequencerMap {
     public static let trkTypeOffs:   UInt32 = 0x14 // 0=TONE, 1=DRUM, 0x7F=OFF
 }
 
+// MARK: - 4-layer address model
+//
+// The MC address space uses the top byte of the 32-bit address as a layer
+// selector.  Four layers have been verified via live SysEx probing on an
+// MC-101 (RQ1 read-back confirmed):
+//
+//   0x10  project name          16 bytes, ASCII space-padded
+//   0x20  clip / scene names    12 bytes per clip, ASCII space-padded
+//   0x30  ZEN-Core tone data    tone names + parameters (ZenCoreMap)
+//   0x40  system metadata       60 bytes, same data at every address
+//
+// The clip-name layer (0x20) shares the same track/clip alignment as the
+// ZEN-Core tone layer (0x30) — only the top byte differs.  So the clip
+// name for Track 1, Clip 0 is at 0x20000000 (swap 0x30→0x20 on
+// 0x30000000), Track 1 Clip 1 at 0x20020000, Track 2 Clip 0 at 0x20220000,
+// etc.  The project name is at 0x10000000.
+//
+// Source: https://github.com/soobrosa/mc101-firmware-re (REPORT.md)
+
+public enum LayerMap {
+    public static let projectNameAddress: UInt32 = 0x10000000
+    public static let projectNameSize = 16          // bytes, ASCII space-padded
+    public static let clipNameSize = 12               // bytes, ASCII space-padded
+    public static let clipNameLayer: UInt32 = 0x20    // top-byte for clip/scene names
+    public static let toneNameLayer: UInt32 = 0x30    // top-byte for ZEN-Core tones
+}
+
 public enum ZenCoreMap {
     public static let toneAlignment: UInt32 = 0x00020000
     public static let trackBase: [UInt32] = [
@@ -161,7 +188,7 @@ public struct AddressMap {
     // MARK: - ZEN-Core tone descriptor addresses
 
     /// Pass `clip == nil` for the *track* tone (loaded when track sound source
-    /// is TRACK), or 0..15 for one of the clip tones.
+    /// is TRACK), or 0..15 for one of the clip tones
     public func zenCoreToneAddress(track: Int, clip: Int? = nil) throws -> UInt32 {
         try check(track, max: SequencerMap.numTracks, label: "track")
         let base = ZenCoreMap.trackBase[track]
@@ -170,6 +197,25 @@ public struct AddressMap {
             return base &+ ZenCoreMap.toneAlignment &* UInt32(clip)
         }
         return base &+ ZenCoreMap.toneAlignment &* UInt32(SequencerMap.clipsPerTrack)
+    }
+
+    // MARK: - Clip / scene names (0x20 layer)
+
+    /// Address of a clip or scene name in the 0x20 layer.
+    /// The clip-name layer uses the same track/clip alignment as the
+    /// ZEN-Core tone layer (0x30), but with the top byte swapped from
+    /// 0x30 to 0x20.  Pass `clip == nil` for the track-tone name slot.
+    public func clipNameAddress(track: Int, clip: Int? = nil) throws -> UInt32 {
+        let toneAddr = try zenCoreToneAddress(track: track, clip: clip)
+        // Swap the top byte from 0x30 (tone layer) to 0x20 (clip-name layer)
+        return (toneAddr & 0x00FFFFFF) | (LayerMap.clipNameLayer << 24)
+    }
+
+    // MARK: - Project name (0x10 layer)
+
+    /// Address of the project name in the 0x10 layer (16 bytes).
+    public static func projectNameAddress() -> UInt32 {
+        return LayerMap.projectNameAddress
     }
 
     private func check(_ i: Int, max: Int, label: String) throws {

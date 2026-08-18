@@ -190,6 +190,51 @@ public final class MCClient {
         try writeZCParam(track: track, clip: clip, name: "name", value: .string(name))
     }
 
+    // MARK: - Clip / scene names (0x20 layer)
+
+    /// Read a clip or scene name from the 0x20 address layer.
+    /// Returns a 12-character ASCII string, space-padded.  Pass
+    /// `clip == nil` for the track-tone name slot.
+    public func readClipName(track: Int, clip: Int? = nil) throws -> String {
+        let addr = try addresses.clipNameAddress(track: track, clip: clip)
+        let data = try read(address: addr, count: UInt32(LayerMap.clipNameSize))
+        if data.isEmpty { return "" }
+        let cleaned = data.map { $0 & 0x7F }
+        return String(bytes: cleaned, encoding: .ascii)?
+            .trimmingCharacters(in: .whitespaces) ?? ""
+    }
+
+    /// Write a clip or scene name to the 0x20 address layer.
+    /// `name` is truncated/padded to 12 bytes with spaces.
+    public func writeClipName(track: Int, clip: Int? = nil, _ name: String) throws {
+        let addr = try addresses.clipNameAddress(track: track, clip: clip)
+        var raw = Array(name.prefix(LayerMap.clipNameSize).utf8)
+        while raw.count < LayerMap.clipNameSize { raw.append(0x20) }  // pad with spaces
+        try write(address: addr, data: raw)
+    }
+
+    // MARK: - Project name (0x10 layer)
+
+    /// Read the project name from the 0x10 address layer.
+    /// Returns a 16-character ASCII string, space-padded.
+    public func readProjectName() throws -> String {
+        let addr = AddressMap.projectNameAddress()
+        let data = try read(address: addr, count: UInt32(LayerMap.projectNameSize))
+        if data.isEmpty { return "" }
+        let cleaned = data.map { $0 & 0x7F }
+        return String(bytes: cleaned, encoding: .ascii)?
+            .trimmingCharacters(in: .whitespaces) ?? ""
+    }
+
+    /// Write the project name to the 0x10 address layer.
+    /// `name` is truncated/padded to 16 bytes with spaces.
+    public func writeProjectName(_ name: String) throws {
+        let addr = AddressMap.projectNameAddress()
+        var raw = Array(name.prefix(LayerMap.projectNameSize).utf8)
+        while raw.count < LayerMap.projectNameSize { raw.append(0x20) }
+        try write(address: addr, data: raw)
+    }
+
     // =====================================================================
     // MARK: - High-level helpers (front-panel numbering)
     // =====================================================================
@@ -368,6 +413,25 @@ public final class MCClient {
                 )
             }
         }
+    }
+
+    // ---- Clip / project name (front-panel numbering) ----------------------
+
+    /// Read a clip or scene name. `trackNumber` is 1-based; pass
+    /// `clipNumber` as 1..16 for a clip name, or `nil` for the
+    /// track-tone name slot.
+    public func readClipNameFP(trackNumber: Int, clipNumber: Int? = nil) throws -> String {
+        let ti = try trackToIdx(trackNumber)
+        let ci: Int? = try clipNumber.map { try clipToIdx($0) }
+        return try readClipName(track: ti, clip: ci)
+    }
+
+    /// Write a clip or scene name. `trackNumber` is 1-based.
+    public func writeClipNameFP(trackNumber: Int, clipNumber: Int? = nil,
+                                _ name: String) throws {
+        let ti = try trackToIdx(trackNumber)
+        let ci: Int? = try clipNumber.map { try clipToIdx($0) }
+        try writeClipName(track: ti, clip: ci, name)
     }
 
     // ---- Coarse tune in semitones ----------------------------------------

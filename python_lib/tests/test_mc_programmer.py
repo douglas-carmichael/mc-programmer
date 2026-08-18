@@ -72,6 +72,22 @@ class AddressMapTests(unittest.TestCase):
                          0x30000000 + 0x20000 * 16)
         self.assertEqual(amap.zencore_tone_address(0, 0), 0x30000000)
 
+    def test_clip_name_address_swaps_top_byte(self):
+        """Clip name addresses use the same alignment as ZEN-Core tones
+        but with 0x20 top byte instead of 0x30."""
+        amap = AddressMap.build()
+        # Track 1, Clip 0: 0x30000000 → 0x20000000
+        self.assertEqual(amap.clip_name_address(0, 0), 0x20000000)
+        # Track 1, Clip 1: 0x30020000 → 0x20020000
+        self.assertEqual(amap.clip_name_address(0, 1), 0x20020000)
+        # Track 2, Clip 0: 0x30220000 → 0x20220000
+        self.assertEqual(amap.clip_name_address(1, 0), 0x20220000)
+        # Track tone slot: 0x30200000 → 0x20200000
+        self.assertEqual(amap.clip_name_address(0, None), 0x20200000)
+
+    def test_project_name_address(self):
+        self.assertEqual(AddressMap.project_name_address(), 0x10000000)
+
 
 class NoteStepTests(unittest.TestCase):
     def test_round_trip_complex_step(self):
@@ -132,6 +148,39 @@ class MCClientTests(unittest.TestCase):
         client = MCClient(transport, model_id=ModelID.MC_707)
         step = client.read_note_step(0, 0, 0)
         self.assertEqual(step.components[0].note, EMPTY_NOTE)
+
+    def test_clip_name_round_trip(self):
+        """Clip name write/read round-trip via LoopbackTransport."""
+        from mc_programmer import LoopbackTransport
+        client = MCClient(LoopbackTransport(), model_id=ModelID.MC_707)
+        client.write_clip_name(0, 0, "INTRO")
+        self.assertEqual(client.read_clip_name(0, 0), "INTRO")
+
+    def test_clip_name_pads_to_12_bytes(self):
+        from mc_programmer import LoopbackTransport
+        client = MCClient(LoopbackTransport(), model_id=ModelID.MC_707)
+        client.write_clip_name(0, 0, "DROP A")
+        # Should read back the name without the padding
+        self.assertEqual(client.read_clip_name(0, 0), "DROP A")
+
+    def test_project_name_round_trip(self):
+        """Project name write/read round-trip via LoopbackTransport."""
+        from mc_programmer import LoopbackTransport
+        client = MCClient(LoopbackTransport(), model_id=ModelID.MC_707)
+        client.write_project_name("MY PROJECT")
+        self.assertEqual(client.read_project_name(), "MY PROJECT")
+
+    def test_project_name_pads_to_16_bytes(self):
+        from mc_programmer import LoopbackTransport
+        client = MCClient(LoopbackTransport(), model_id=ModelID.MC_707)
+        client.write_project_name("DROIDTEST_01")
+        self.assertEqual(client.read_project_name(), "DROIDTEST_01")
+
+    def test_clip_name_fp_uses_1_based_numbering(self):
+        from mc_programmer import LoopbackTransport
+        client = MCClient(LoopbackTransport(), model_id=ModelID.MC_707)
+        client.write_clip_name_fp(track=1, clip=1, name="VERSE")
+        self.assertEqual(client.read_clip_name_fp(track=1, clip=1), "VERSE")
 
 
 class ZenCoreTests(unittest.TestCase):
