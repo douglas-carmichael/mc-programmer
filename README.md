@@ -10,15 +10,15 @@ table:
 
 | Library | Status | Tests |
 |---|---|---|
-| **[`python_lib/`](python_lib/) (Python)** | works on macOS / Linux / Windows; CoreMIDI on Apple via `python-rtmidi` | 70 / 70 |
+| **[`python_lib/`](python_lib/) (Python)** | works on macOS / Linux / Windows; CoreMIDI on Apple via `python-rtmidi` | 77 / 77 |
 | **[`swift_lib/`](swift_lib/) (Swift)** | native CoreMIDI on macOS / iOS; builds without it on Linux | 42 / 42 |
 
 Both libraries cover **~389 named ZEN-Core tone parameters** auto-generated
 from the official Jupiter-X/Xm MIDI Implementation, plus the full
 sequencer (notes + motion + pitch-bend), per-track settings, the system
-block, and full-project dump/restore. The parameter table works on the
-MC-101 and MC-707 unchanged (the MC-101 has 4 tracks instead of 8 — the
-high-level helpers know about this).
+block, clip/scene names, project name, and full-project dump/restore.
+The parameter table works on the MC-101 and MC-707 unchanged (the MC-101
+has 4 tracks instead of 8 — the high-level helpers know about this).
 
 ---
 
@@ -159,6 +159,65 @@ round-tripping, project archival, visual editors, bulk parameter
 editing, test automation, MIDI controller integration, and address-space
 exploration. Every example has been verified to compile and run.
 
+## 4-layer address model
+
+The MC address space uses the top byte of the 32-bit SysEx address as a
+**layer selector**. Four layers have been verified via live SysEx probing
+on an MC-101 (RQ1 read-back confirmed):
+
+| Top byte | Layer | Size | Notes |
+|---|---|---|---|
+| `0x10` | Project name | 16 bytes | ASCII, space-padded. At `0x10000000`. |
+| `0x20` | Clip / scene names | 12 bytes per clip | ASCII, space-padded. Same track/clip alignment as `0x30`. |
+| `0x30` | ZEN-Core tone data | ~54 bytes per slot | Tone names + parameters. Already covered by `ZENCORE_*` constants. |
+| `0x40` | System metadata | 60 bytes | Same data returned at every address in this layer. |
+
+The clip-name layer (`0x20`) shares the same track/clip alignment as the
+ZEN-Core tone layer (`0x30`) — only the top byte differs. So the clip name
+for Track 1, Clip 0 is at `0x20000000` (swap `0x30`→`0x20` on `0x30000000`),
+Track 1 Clip 1 at `0x20020000`, Track 2 Clip 0 at `0x20220000`, etc.
+
+**Python usage:**
+
+```python
+# Read/write clip names (0-based or 1-based)
+name = client.read_clip_name(trk_idx=0, clip_idx=0)     # 0-based
+client.write_clip_name(0, 0, "INTRO")
+
+# 1-based front-panel helpers
+name = client.read_clip_name_fp(track=1, clip=1)
+client.write_clip_name_fp(1, 1, "VERSE")
+
+# Read/write the project name
+name = client.read_project_name()
+client.write_project_name("MY LIVE SET")
+```
+
+**Swift usage:**
+
+```swift
+// 0-based
+let name = try client.readClipName(track: 0, clip: 0)
+try client.writeClipName(track: 0, clip: 0, "INTRO")
+
+// 1-based front-panel
+let name = try client.readClipNameFP(trackNumber: 1, clipNumber: 1)
+try client.writeClipNameFP(trackNumber: 1, clipNumber: 1, "VERSE")
+
+// Project name
+let name = try client.readProjectName()
+try client.writeProjectName("MY LIVE SET")
+```
+
+> **Source:** These layer addresses were discovered via live SysEx probing
+> and documented at [mc101-firmware-re](https://github.com/soobrosa/mc101-firmware-re)
+> (REPORT.md). The project name was verified by writing `0x10000000` and
+> reading back the changed name on the device's screen; clip names were
+> verified by reading all 128 clip slots and matching them to the on-device
+> display.
+
+---
+
 ## What's covered, what isn't
 
 See [ROADMAP.md](ROADMAP.md) for the full list. Short version:
@@ -166,7 +225,8 @@ See [ROADMAP.md](ROADMAP.md) for the full list. Short version:
 **Done** — sequencer notes / motion / pitch-bend, ~389 ZEN-Core tone
 parameters across 12 substructures (Tone Common, MFX, PMT, Tone Partial
 ×4, Pitch/Filter/Amp Env ×4, LFO ×4, EQ ×4, Synth Common, Synth PMT,
-Synth Partial ×4), per-track settings, system/setup block, single-tone
+Synth Partial ×4), per-track settings, system/setup block, clip/scene
+names (0x20 layer), project name (0x10 layer), single-tone
 preset save/load, full-project save/load, scene/clip selection via
 Program Change, two MIDI transports (CoreMIDI native + python-rtmidi),
 plus a `LoopbackTransport` fake-MC for offline development.

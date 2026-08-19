@@ -511,4 +511,52 @@ final class MCProgrammerTests: XCTestCase {
         // Clip 0 of track 0 = trackBase
         XCTAssertEqual(try map.zenCoreToneAddress(track: 0, clip: 0), 0x30000000)
     }
+
+    // MARK: - 4-layer address model (clip/project names)
+
+    func testClipNameAddressSwapsTopByte() throws {
+        let map = AddressMap()
+        // Track 1, Clip 0: 0x30000000 → 0x20000000
+        XCTAssertEqual(try map.clipNameAddress(track: 0, clip: 0), 0x20000000)
+        // Track 1, Clip 1: 0x30020000 → 0x20020000
+        XCTAssertEqual(try map.clipNameAddress(track: 0, clip: 1), 0x20020000)
+        // Track 2, Clip 0: 0x30220000 → 0x20220000
+        XCTAssertEqual(try map.clipNameAddress(track: 1, clip: 0), 0x20220000)
+        // Track tone slot: 0x30200000 → 0x20200000
+        XCTAssertEqual(try map.clipNameAddress(track: 0, clip: nil), 0x20200000)
+    }
+
+    func testProjectNameAddress() {
+        XCTAssertEqual(AddressMap.projectNameAddress(), 0x10000000)
+    }
+
+    func testClipNameRoundTrip() throws {
+        let client = MCClient(transport: LoopbackTransport(), modelID: .mc707)
+        try client.writeClipName(track: 0, clip: 0, "INTRO")
+        XCTAssertEqual(try client.readClipName(track: 0, clip: 0), "INTRO")
+    }
+
+    func testClipNamePadsTo12Bytes() throws {
+        let client = MCClient(transport: LoopbackTransport(), modelID: .mc707)
+        try client.writeClipName(track: 0, clip: 0, "DROP A")
+        XCTAssertEqual(try client.readClipName(track: 0, clip: 0), "DROP A")
+    }
+
+    func testProjectNameRoundTrip() throws {
+        let client = MCClient(transport: LoopbackTransport(), modelID: .mc707)
+        try client.writeProjectName("MY PROJECT")
+        XCTAssertEqual(try client.readProjectName(), "MY PROJECT")
+    }
+
+    func testProjectNamePadsTo16Bytes() throws {
+        let client = MCClient(transport: LoopbackTransport(), modelID: .mc707)
+        try client.writeProjectName("DROIDTEST_01")
+        XCTAssertEqual(try client.readProjectName(), "DROIDTEST_01")
+    }
+
+    func testClipNameFPUses1BasedNumbering() throws {
+        let client = MCClient(transport: LoopbackTransport(), modelID: .mc707)
+        try client.writeClipNameFP(trackNumber: 1, clipNumber: 1, "VERSE")
+        XCTAssertEqual(try client.readClipNameFP(trackNumber: 1, clipNumber: 1), "VERSE")
+    }
 }

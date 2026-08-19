@@ -32,6 +32,11 @@ from .addresses import (
     SEQ_CLIP_OFFSET,
     ZENCORE_TRACK_BASE,
     ZENCORE_TONE_ALIGNMENT,
+    PROJECT_NAME_ADDRESS,
+    PROJECT_NAME_SIZE,
+    CLIP_NAME_SIZE,
+    CLIP_NAME_LAYER,
+    TONE_NAME_LAYER,
 )
 from .sequencer import (
     NoteComponent,
@@ -110,6 +115,11 @@ __all__ = [
     "SEQ_CLIP_OFFSET",
     "ZENCORE_TRACK_BASE",
     "ZENCORE_TONE_ALIGNMENT",
+    "PROJECT_NAME_ADDRESS",
+    "PROJECT_NAME_SIZE",
+    "CLIP_NAME_SIZE",
+    "CLIP_NAME_LAYER",
+    "TONE_NAME_LAYER",
     "NoteComponent",
     "NoteStep",
     "MotionStep",
